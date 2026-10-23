@@ -7,7 +7,7 @@ use crate::texture_map::{
 };
 use crate::{convert, GlacierGame};
 use directxtex::{
-    Image, ScratchImage, DDS_FLAGS, DXGI_FORMAT, TEX_COMPRESS_FLAGS, TEX_FILTER_FLAGS,
+    Image, ScratchImage, DDS_FLAGS, DXGI_FORMAT, TEX_FILTER_FLAGS,
     TEX_THRESHOLD_DEFAULT, TGA_FLAGS,
 };
 #[cfg(feature = "image")]
@@ -339,13 +339,7 @@ impl TextureMapBuilder {
         }
 
         Ok(match new_format.is_compressed() {
-            true => image
-                .compress(
-                    new_format,
-                    TEX_COMPRESS_FLAGS::TEX_COMPRESS_BC7_QUICK,
-                    // TEX_COMPRESS_FLAGS::TEX_COMPRESS_BC7_QUICK | TEX_COMPRESS_FLAGS::TEX_COMPRESS_PARALLEL,
-                    TEX_THRESHOLD_DEFAULT,
-                )
+            true => convert::compress_dds(image, new_format)
                 .map_err(DirectXTexError)?,
             false => image
                 .convert(

@@ -2,7 +2,7 @@ use crate::convert;
 use binrw::{binrw, BinRead, BinWriterExt};
 use directxtex::{
     HResultError, Image, ScratchImage, CP_FLAGS, CP_FLAGS_NONE, DDS_FLAGS, DDS_FLAGS_NONE,
-    DXGI_FORMAT_BC6H_UF16, DXGI_FORMAT_R16G16B16A16_FLOAT, TEX_COMPRESS_DEFAULT,
+    DXGI_FORMAT_BC6H_UF16, DXGI_FORMAT_R16G16B16A16_FLOAT,
     TEX_FILTER_DEFAULT, TEX_THRESHOLD_DEFAULT,
 };
 use std::borrow::Borrow;
@@ -257,11 +257,9 @@ impl BoxReflection {
             let scratch =
                 cubemap_utils::decompose_layout(scratch_image.image(0, 0, 0).unwrap(), layout)?;
             let image = cubemap_utils::compose_layout(&scratch, CubemapLayout::VerticalStrip)?;
-            let compressed = image.compress(
-                DXGI_FORMAT_BC6H_UF16,
-                TEX_COMPRESS_DEFAULT,
-                TEX_THRESHOLD_DEFAULT,
-            )?;
+
+            let compressed = convert::compress_dds(image, DXGI_FORMAT_BC6H_UF16)?;
+
             let image = compressed.image(0, 0, 0).unwrap();
             let buffer = convert::image_pixels(image).unwrap_or_default();
 

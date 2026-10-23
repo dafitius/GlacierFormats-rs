@@ -1,10 +1,7 @@
 use crate::convert::TextureConversionError::DirectXTexError;
 use crate::enums::RenderFormat;
 use crate::texture_map::{MipLevel, TextureMap};
-use directxtex::{
-    HResultError, Image, ScratchImage, TexMetadata, CP_FLAGS, DDS_FLAGS, DXGI_FORMAT,
-    TEX_FILTER_FLAGS, TEX_THRESHOLD_DEFAULT, TGA_FLAGS,
-};
+use directxtex::{HResultError, Image, ScratchImage, TexMetadata, CP_FLAGS, DDS_FLAGS, DXGI_FORMAT, DXGI_FORMAT_BC7_UNORM, TEX_COMPRESS_FLAGS, TEX_FILTER_FLAGS, TEX_THRESHOLD_DEFAULT, TGA_FLAGS};
 use png::ColorType;
 use std::io::{BufWriter, Cursor, Write};
 use std::ptr::NonNull;
@@ -210,6 +207,31 @@ pub(crate) fn decompress_dds(
         }
     }
     Ok(scratch_image)
+}
+
+pub(crate) fn compress_dds(
+    image: ScratchImage,
+    to_format: DXGI_FORMAT,
+) -> Result<ScratchImage, HResultError> {
+    let flags = if to_format == DXGI_FORMAT_BC7_UNORM {
+        TEX_COMPRESS_FLAGS::TEX_COMPRESS_BC7_QUICK
+    } else {
+        TEX_COMPRESS_FLAGS::TEX_COMPRESS_DEFAULT
+    };
+    if let Ok(mut device) = directxtex::D3D11Device::new() {
+        image.compress_d3d11(
+            &mut device,
+            to_format,
+            flags,
+            TEX_THRESHOLD_DEFAULT,
+        )
+    } else {
+        image.compress(
+            to_format,
+            flags,
+            TEX_THRESHOLD_DEFAULT,
+        )
+    }
 }
 
 pub(crate) fn ensure_8bit_colors(

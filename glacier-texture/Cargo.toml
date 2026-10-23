@@ -1,6 +1,6 @@
 [package]
 name = "glacier-texture"
-version = "2.2.0"
+version = "2.2.1"
 edition = "2021"
 license = "Apache-2.0"
 categories = ["game-development", "data-structures", "parser-implementations"]
@@ -12,7 +12,7 @@ repository = "https://github.com/dafitius/glacierformats-rs"
 status = "actively-developed"
 
 [dependencies]
-directxtex = "1.3.0"
+directxtex = {git = "https://github.com/dafitius/directxtex-rs", rev = "465bce9", features = ["d3d11"]}
 binrw = "0.15.2"
 bitfield-struct = "0.13.0"
 lz4 = "1.28.1"
