@@ -12,9 +12,9 @@ pub struct PrimObject
 {
     pub prims: PrimHeader,
     pub sub_type: PrimObjectSubtype,
-    pub properties: ObjectPropertyFlags,
-    #[brw(pad_after(1))]
     pub lod_mask: u8,
+    #[brw(pad_after(1))]
+    pub properties: ObjectPropertyFlags,
     pub z_bias: u8,
     pub z_offset: u8,
     pub material_id: u16,

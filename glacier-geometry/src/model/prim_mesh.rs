@@ -5,13 +5,15 @@ use crate::utils::buffer::{IndexBuffer, Vertex, VertexWeights};
 use crate::utils::io::align_writer;
 use crate::utils::math::{BoundingBox, Color, Vector2, Vector3, Vector4};
 use crate::WoaVersion;
-use binrw::{binread, BinResult, BinWrite, BinWriterExt, Endian, FilePtr32};
+use binrw::{binread, binrw, BinRead, BinResult, BinWrite, BinWriterExt, Endian, FilePtr32};
 use byte_slice_cast::{AsByteSlice, AsSliceOf};
 use itertools::{izip, Either, Itertools};
 use std::io::{Seek, SeekFrom, Write};
 use std::iter::zip;
+use bitfield_struct::bitfield;
 use num_traits::Zero;
 use wide::f32x4;
+use crate::cache::opacity_micro_map::OpacityMicroMap;
 
 #[binread]
 #[allow(dead_code)]
@@ -20,8 +22,25 @@ use wide::f32x4;
 pub struct PrimMesh {
     pub prim_object: PrimObject,
 
+    #[brw(calc = 0)]
+    pub cloth_id: u8,
+
+    #[br(args{
+    woa_version,
+    global_properties: global_properties,
+    mesh_properties: prim_object.properties,
+    cloth_id
+        })]
+    pub sub_mesh: PrimSubMesh,
+
     #[br(temp)]
-    sub_mesh_table_offset: u32,
+    #[br(map = |x: u32| if x != 0xFFFFFFFF {Some(x)} else {None})]
+    unknown_ptr: Option<u32>,
+
+    #[br(if(unknown_ptr.is_some()))]
+    #[br(seek_before(SeekFrom::Start(unknown_ptr.unwrap() as u64)))]
+    #[br(restore_position)]
+    pub unknown_chunk: Option<OpacityMicroMap>,
 
     pub pos_scale: Vector4,
 
@@ -29,75 +48,65 @@ pub struct PrimMesh {
 
     pub tex_scale_bias: Vector4,
 
-    #[br(pad_after(3))]
-    pub cloth_id: u8,
+    #[br(pad_after(1))]
+    #[br(pad_before(2))]
+    pub num_uv_channels: u8,
 
-    #[br(
-    parse_with = FilePtr32::parse,
-    seek_before = SeekFrom::Start(sub_mesh_table_offset as u64),
-    restore_position,
-    args{
-    inner: binrw::args ! {
-    woa_version,
-    global_properties: global_properties,
-    mesh_properties: prim_object.properties,
-    cloth_id
-    }
-    })]
-    pub sub_mesh: PrimSubMesh,
+    // #[br(pad_after(3))]
+    // pub cloth_id: u8,
 }
 
-impl BinWrite for PrimMesh {
-    type Args<'a> = (&'a WoaVersion, &'a PrimPropertyFlags, &'a mut u32);
-
-    fn write_options<W: Write + Seek>(
-        &self,
-        writer: &mut W,
-        endian: Endian,
-        args: Self::Args<'_>,
-    ) -> BinResult<()> {
-        let woa_version = args.0;
-        let mut sub_mesh_ptr: u32 = 0;
-        PrimSubMesh::write_options(
-            &self.sub_mesh,
-            writer,
-            endian,
-            (woa_version, self, args.1, &mut sub_mesh_ptr),
-        )?;
-
-        *args.2 = writer.stream_position()? as u32;
-        PrimObject::write_options(&self.prim_object, writer, endian, (self.calc_bb(),))?;
-        writer.write_type(&sub_mesh_ptr, endian)?; //sub_mesh_offset
-        if args.1.has_highres_positions() {
-            writer.write_type(
-                &Vector4 {
-                    x: 1.0,
-                    y: 1.0,
-                    z: 1.0,
-                    w: 1.0,
-                },
-                endian,
-            )?;
-            writer.write_type(
-                &Vector4 {
-                    x: 0.0,
-                    y: 0.0,
-                    z: 0.0,
-                    w: 0.0,
-                },
-                endian,
-            )?;
-        } else {
-            writer.write_type(&self.pos_scale, endian)?;
-            writer.write_type(&self.pos_bias, endian)?;
-        }
-        writer.write_type(&self.tex_scale_bias, endian)?;
-        writer.write_type(&self.cloth_id, endian)?;
-        align_writer(writer, 16)?;
-
-        Ok(())
-    }
-}
+// impl BinWrite for PrimMesh {
+//     type Args<'a> = (&'a WoaVersion, &'a PrimPropertyFlags, &'a mut u32);
+//
+//     fn write_options<W: Write + Seek>(
+//         &self,
+//         writer: &mut W,
+//         endian: Endian,
+//         args: Self::Args<'_>,
+//     ) -> BinResult<()> {
+//         let woa_version = args.0;
+//         let mut sub_mesh_ptr: u32 = 0;
+//         PrimSubMesh::write_options(
+//             &self.sub_mesh,
+//             writer,
+//             endian,
+//             (woa_version, self, args.1, &mut sub_mesh_ptr),
+//         )?;
+//
+//         *args.2 = writer.stream_position()? as u32;
+//         PrimObject::write_options(&self.prim_object, writer, endian, (self.calc_bb(),))?;
+//         writer.write_type(&sub_mesh_ptr, endian)?; //sub_mesh_offset
+//         if args.1.has_highres_positions() {
+//             writer.write_type(
+//                 &Vector4 {
+//                     x: 1.0,
+//                     y: 1.0,
+//                     z: 1.0,
+//                     w: 1.0,
+//                 },
+//                 endian,
+//             )?;
+//             writer.write_type(
+//                 &Vector4 {
+//                     x: 0.0,
+//                     y: 0.0,
+//                     z: 0.0,
+//                     w: 0.0,
+//                 },
+//                 endian,
+//             )?;
+//         } else {
+//             writer.write_type(&self.pos_scale, endian)?;
+//             writer.write_type(&self.pos_bias, endian)?;
+//         }
+//         writer.write_type(&self.tex_scale_bias, endian)?;
+//         writer.write_type(&self.cloth_id, endian)?;
+//         align_writer(writer, 16)?;
+//
+//         Ok(())
+//     }
+// }
 
 impl PrimMesh {
     pub fn calc_bb(&self) -> BoundingBox<Vector3> {
@@ -210,18 +219,18 @@ impl PrimMesh {
             weights_iter,
             colors_iter
         )
-        .map(
-            |(position, normal, tangent, bitangent, uvs, weights, color)| Vertex {
-                position,
-                normal,
-                tangent,
-                bitangent,
-                uvs,
-                weights,
-                color,
-            },
-        )
-        .collect()
+            .map(
+                |(position, normal, tangent, bitangent, uvs, weights, color)| Vertex {
+                    position,
+                    normal,
+                    tangent,
+                    bitangent,
+                    uvs,
+                    weights,
+                    color,
+                },
+            )
+            .collect()
     }
 
     pub fn get_positions(&self) -> Vec<Vector4> {

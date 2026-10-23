@@ -10,6 +10,7 @@ pub mod rig;
 #[cfg(feature = "rpkg")]
 pub mod rpkg;
 pub mod render_primitive;
+mod cache;
 
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub enum WoaVersion {

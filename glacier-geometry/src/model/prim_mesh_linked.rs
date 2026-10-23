@@ -143,81 +143,81 @@ impl BinWrite for CompactBoneInfo {
     }
 }
 
-impl BinWrite for PrimMeshLinked {
-    type Args<'a> = (&'a WoaVersion, &'a PrimPropertyFlags, &'a mut u32);
-
-    fn write_options<W: Write + Seek>(
-        &self,
-        writer: &mut W,
-        endian: Endian,
-        args: Self::Args<'_>,
-    ) -> BinResult<()> {
-        let mut sub_mesh_ptr: u32 = 0;
-        PrimSubMesh::write_options(
-            &self.prim_mesh.sub_mesh,
-            writer,
-            endian,
-            (args.0, &self.prim_mesh, args.1, &mut sub_mesh_ptr),
-        )?;
-
-        let mut copy_bones_ptr: u32 = 0;
-        if let Some(copy_bones) = &self.copy_bones {
-            CopyBones::write_options(copy_bones, writer, endian, (&mut copy_bones_ptr,))?;
-        }
-
-        let mut coli_bone_ptr: u32 = 0;
-        BoneInfoHolder::write_options(&self.bone_info, writer, endian, (&mut coli_bone_ptr,))?;
-
-        *args.2 = writer.stream_position()? as u32;
-        PrimObject::write_options(
-            &self.prim_mesh.prim_object,
-            writer,
-            endian,
-            (self.prim_mesh.calc_bb(),),
-        )?;
-        writer.write_type(&sub_mesh_ptr, endian)?; //sub_mesh_offset
-        if args.1.has_highres_positions() {
-            writer.write_type(
-                &Vector4 {
-                    x: 1.0,
-                    y: 1.0,
-                    z: 1.0,
-                    w: 1.0,
-                },
-                endian,
-            )?;
-            writer.write_type(
-                &Vector4 {
-                    x: 0.0,
-                    y: 0.0,
-                    z: 0.0,
-                    w: 0.0,
-                },
-                endian,
-            )?;
-        } else {
-            writer.write_type(&self.prim_mesh.pos_scale, endian)?;
-            writer.write_type(&self.prim_mesh.pos_bias, endian)?;
-        }
-        writer.write_type(&self.prim_mesh.tex_scale_bias, endian)?;
-        writer.write_type(&(self.prim_mesh.cloth_id as u32), endian)?;
-
-        writer.write_type(
-            &(self
-                .copy_bones
-                .as_ref()
-                .map(|c| c.indices.len())
-                .unwrap_or_default() as u32),
-            endian,
-        )?;
-        writer.write_type(&copy_bones_ptr, endian)?;
-        writer.write_type(&0u32, endian)?;
-        writer.write_type(&coli_bone_ptr, endian)?;
-        align_writer(writer, 16)?;
-
-        Ok(())
-    }
-}
+// impl BinWrite for PrimMeshLinked {
+//     type Args<'a> = (&'a WoaVersion, &'a PrimPropertyFlags, &'a mut u32);
+// 
+//     fn write_options<W: Write + Seek>(
+//         &self,
+//         writer: &mut W,
+//         endian: Endian,
+//         args: Self::Args<'_>,
+//     ) -> BinResult<()> {
+//         let mut sub_mesh_ptr: u32 = 0;
+//         PrimSubMesh::write_options(
+//             &self.prim_mesh.sub_mesh,
+//             writer,
+//             endian,
+//             (args.0, &self.prim_mesh, args.1, &mut sub_mesh_ptr),
+//         )?;
+// 
+//         let mut copy_bones_ptr: u32 = 0;
+//         if let Some(copy_bones) = &self.copy_bones {
+//             CopyBones::write_options(copy_bones, writer, endian, (&mut copy_bones_ptr,))?;
+//         }
+// 
+//         let mut coli_bone_ptr: u32 = 0;
+//         BoneInfoHolder::write_options(&self.bone_info, writer, endian, (&mut coli_bone_ptr,))?;
+// 
+//         *args.2 = writer.stream_position()? as u32;
+//         PrimObject::write_options(
+//             &self.prim_mesh.prim_object,
+//             writer,
+//             endian,
+//             (self.prim_mesh.calc_bb(),),
+//         )?;
+//         writer.write_type(&sub_mesh_ptr, endian)?; //sub_mesh_offset
+//         if args.1.has_highres_positions() {
+//             writer.write_type(
+//                 &Vector4 {
+//                     x: 1.0,
+//                     y: 1.0,
+//                     z: 1.0,
+//                     w: 1.0,
+//                 },
+//                 endian,
+//             )?;
+//             writer.write_type(
+//                 &Vector4 {
+//                     x: 0.0,
+//                     y: 0.0,
+//                     z: 0.0,
+//                     w: 0.0,
+//                 },
+//                 endian,
+//             )?;
+//         } else {
+//             writer.write_type(&self.prim_mesh.pos_scale, endian)?;
+//             writer.write_type(&self.prim_mesh.pos_bias, endian)?;
+//         }
+//         writer.write_type(&self.prim_mesh.tex_scale_bias, endian)?;
+//         writer.write_type(&(self.prim_mesh.cloth_id as u32), endian)?;
+// 
+//         writer.write_type(
+//             &(self
+//                 .copy_bones
+//                 .as_ref()
+//                 .map(|c| c.indices.len())
+//                 .unwrap_or_default() as u32),
+//             endian,
+//         )?;
+//         writer.write_type(&copy_bones_ptr, endian)?;
+//         writer.write_type(&0u32, endian)?;
+//         writer.write_type(&coli_bone_ptr, endian)?;
+//         align_writer(writer, 16)?;
+// 
+//         Ok(())
+//     }
+// }
 
 impl PrimMeshLinked {
     pub fn bone_remap(&self) -> Vec<Option<usize>> {
