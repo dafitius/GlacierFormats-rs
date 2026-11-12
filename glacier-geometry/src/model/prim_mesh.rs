@@ -1,7 +1,7 @@
 use crate::mesh::prim_sub_mesh::PrimSubMesh;
 use crate::model::prim_object::PrimObject;
 use crate::render_primitive::PrimPropertyFlags;
-use crate::utils::buffer::{IndexBuffer, Vertex, VertexWeights};
+use crate::utils::buffer::{IndexBuffer, Vertex, VertexBuffers, VertexWeights};
 use crate::utils::io::align_writer;
 use crate::utils::math::{BoundingBox, Color, Vector2, Vector3, Vector4};
 use crate::WoaVersion;
@@ -14,6 +14,9 @@ use bitfield_struct::bitfield;
 use num_traits::Zero;
 use wide::f32x4;
 use crate::cache::opacity_micro_map::OpacityMicroMap;
+use crate::cloth::cloth::ClothSimMesh;
+use crate::collision::collision::Collision;
+use crate::utils::buffer;
 
 #[binread]
 #[allow(dead_code)]
@@ -24,13 +27,7 @@ pub struct PrimMesh {
 
     #[brw(calc = 0)]
     pub cloth_id: u8,
-
-    #[br(args{
-    woa_version,
-    global_properties: global_properties,
-    mesh_properties: prim_object.properties,
-    cloth_id
-        })]
+    
     pub sub_mesh: PrimSubMesh,
 
     #[br(temp)]
@@ -52,8 +49,45 @@ pub struct PrimMesh {
     #[br(pad_before(2))]
     pub num_uv_channels: u8,
 
-    // #[br(pad_after(3))]
-    // pub cloth_id: u8,
+    #[br(
+    seek_before = SeekFrom::Start(sub_mesh.indices_offset as u64),
+    restore_position,
+    args{ count: (sub_mesh.num_indices + sub_mesh.num_cracked_indices) as usize}
+    )]
+    pub(crate) indices: IndexBuffer,
+
+    #[br(
+    seek_before = SeekFrom::Start(sub_mesh.collision_offset as u64),
+    restore_position,
+    args{global_properties: global_properties}
+    )]
+    pub collision: Collision,
+
+    #[br(
+    seek_before = SeekFrom::Start(sub_mesh.vertices_offset as u64),
+    restore_position,
+    parse_with = buffer::parse_vertices,
+    args(
+    sub_mesh.num_vertices,
+    prim_object.properties.has_highres_positions(),
+    global_properties.is_weighted_object(),
+    num_uv_channels,
+    prim_object.properties.has_constant_color(),
+    prim_object.properties.has_constant_color())
+    )]
+    pub(crate) buffers: VertexBuffers,
+
+
+    #[br(
+    if(sub_mesh.cloth_offset != 0),
+    seek_before = SeekFrom::Start(sub_mesh.cloth_offset as u64),
+    restore_position,
+    args{
+    cloth_id: cloth_id,
+    num_vertices: sub_mesh.num_vertices,
+    }
+    )]
+    pub cloth_data: Option<ClothSimMesh>,
 }
 
 // impl BinWrite for PrimMesh {
@@ -165,11 +199,11 @@ impl PrimMesh {
     }
 
     pub fn get_indices(&self) -> &IndexBuffer {
-        &self.sub_mesh.indices
+        &self.indices
     }
 
     pub fn get_triangles(&self) -> Vec<&[u16; 3]> {
-        self.sub_mesh.indices.chunks(3).flat_map(|chunk: &[u16]| chunk.try_into()).collect_vec()
+        self.indices.chunks(3).flat_map(|chunk: &[u16]| chunk.try_into()).collect_vec()
     }
 
     pub fn get_vertices(&self) -> Vec<Vertex> {
@@ -234,7 +268,7 @@ impl PrimMesh {
     }
 
     pub fn get_positions(&self) -> Vec<Vector4> {
-        let position_data = &self.sub_mesh.buffers.position;
+        let position_data = &self.buffers.position;
         if self.prim_object.properties.has_highres_positions() {
             if let Ok(values) = position_data.as_byte_slice().as_slice_of::<f32>() {
                 values
@@ -250,7 +284,7 @@ impl PrimMesh {
                 vec![]
             }
         } else if let Some(arr) = Self::dequantize_i16_to_f32(
-            &self.sub_mesh.buffers.position,
+            &self.buffers.position,
             self.pos_scale.as_slice(),
             self.pos_bias.as_slice(),
         ) {
@@ -269,7 +303,7 @@ impl PrimMesh {
 
     pub fn get_weights(&self) -> Option<Vec<VertexWeights>> {
         const FACTOR: f32 = 1.0 / u8::MAX as f32;
-        let weights_data = self.sub_mesh.buffers.weights.as_ref()?;
+        let weights_data = self.buffers.weights.as_ref()?;
         Some(
             weights_data
                 .chunks_exact(12)
@@ -302,11 +336,9 @@ impl PrimMesh {
     }
 
     pub fn get_tex_coords(&self) -> Vec<Vec<Vector2>> {
-        let prim_mesh = self;
-        let sub_mesh = &prim_mesh.sub_mesh;
-        let ntb_data = &sub_mesh.buffers.main;
-        let num_uvs = sub_mesh.num_uv_channels;
-        let uv_scale_bias = prim_mesh.tex_scale_bias;
+        let ntb_data = &self.buffers.main;
+        let num_uvs = self.num_uv_channels;
+        let uv_scale_bias = self.tex_scale_bias;
 
         let ntb_stride = (12 + (num_uvs * 4) as usize) / 2;
         const MAX: f32 = i16::MAX as f32;
@@ -314,7 +346,7 @@ impl PrimMesh {
         let mut maps = vec![];
 
         if let Ok(values) = ntb_data.as_byte_slice().as_slice_of::<i16>() {
-            let num_vertices = sub_mesh.num_vertices as usize;
+            let num_vertices = self.sub_mesh.num_vertices as usize;
 
             maps = vec![vec![Vector2::default(); num_vertices]; num_uvs as usize];
 
@@ -332,7 +364,7 @@ impl PrimMesh {
     }
 
     pub fn get_colors(&self) -> Option<Vec<Color>> {
-        let color_data = self.sub_mesh.buffers.colors.as_ref()?;
+        let color_data = self.buffers.colors.as_ref()?;
         Some(
             color_data
                 .chunks_exact(4)
@@ -347,9 +379,9 @@ impl PrimMesh {
     }
 
     fn get_ntb(&self, offset: usize) -> Vec<Vector4> {
-        let ntb_data = &self.sub_mesh.buffers.main;
+        let ntb_data = &self.buffers.main;
 
-        let ntb_stride = 12 + (self.sub_mesh.num_uv_channels * 4) as usize;
+        let ntb_stride = 12 + (self.num_uv_channels * 4) as usize;
 
         let scale = 2.0;
         let bias = -1.0;

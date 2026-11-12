@@ -18,24 +18,24 @@ pub struct PrimMeshLinked {
     #[br(args(woa_version, global_properties))]
     pub prim_mesh: PrimMesh,
 
-    #[br(temp)]
-    pub num_copy_bones: u32,
-
-    #[br(temp)]
-    pub copy_bones_offset: u32,
-
-    #[br(if(copy_bones_offset != 0),
-    seek_before = SeekFrom::Start(copy_bones_offset as u64),
-    restore_position,
-    args{ count: num_copy_bones })]
-    pub copy_bones: Option<CopyBones>,
-
-    #[br(temp)]
-    pub _unused: u32, //bone_indices_offset in weighted prims
-
-    #[br(parse_with = NonZeroFilePtr32::parse)]
-    #[br(args{inner: (woa_version,)})]
-    pub bone_info: BoneInfoHolder,
+    // #[br(temp)]
+    // pub num_copy_bones: u32,
+    //
+    // #[br(temp)]
+    // pub copy_bones_offset: u32,
+    //
+    // #[br(if(copy_bones_offset != 0),
+    // seek_before = SeekFrom::Start(copy_bones_offset as u64),
+    // restore_position,
+    // args{ count: num_copy_bones })]
+    // pub copy_bones: Option<CopyBones>,
+    //
+    // #[br(temp)]
+    // pub _unused: u32, //bone_indices_offset in weighted prims
+    //
+    // #[br(parse_with = NonZeroFilePtr32::parse)]
+    // #[br(args{inner: (woa_version,)})]
+    // pub bone_info: BoneInfoHolder,
 }
 
 #[binrw]
@@ -220,33 +220,33 @@ impl BinWrite for CompactBoneInfo {
 // }
 
 impl PrimMeshLinked {
-    pub fn bone_remap(&self) -> Vec<Option<usize>> {
-        match &self.bone_info {
-            BoneInfoHolder::Normal(normal) => normal
-                .bone_remap
-                .iter()
-                .map(|x| {
-                    if *x == u8::MAX { None }
-                    else { Some(*x as usize) }
-                })
-                .collect(),
-            BoneInfoHolder::Compact(compact) => compact
-                .bone_remap
-                .iter()
-                .map(|x| {
-                    if *x == u16::MAX { None }
-                    else { Some(*x as usize) }
-                })
-                .collect(),
-        }
-    }
-
-    pub fn accel_entries(&self) -> &Vec<BoneAccel> {
-        match &self.bone_info {
-            BoneInfoHolder::Normal(normal) => &normal.accel_entries,
-            BoneInfoHolder::Compact(compact) => &compact.accel_entries,
-        }
-    }
+    // pub fn bone_remap(&self) -> Vec<Option<usize>> {
+    //     match &self.bone_info {
+    //         BoneInfoHolder::Normal(normal) => normal
+    //             .bone_remap
+    //             .iter()
+    //             .map(|x| {
+    //                 if *x == u8::MAX { None }
+    //                 else { Some(*x as usize) }
+    //             })
+    //             .collect(),
+    //         BoneInfoHolder::Compact(compact) => compact
+    //             .bone_remap
+    //             .iter()
+    //             .map(|x| {
+    //                 if *x == u16::MAX { None }
+    //                 else { Some(*x as usize) }
+    //             })
+    //             .collect(),
+    //     }
+    // }
+    //
+    // pub fn accel_entries(&self) -> &Vec<BoneAccel> {
+    //     match &self.bone_info {
+    //         BoneInfoHolder::Normal(normal) => &normal.accel_entries,
+    //         BoneInfoHolder::Compact(compact) => &compact.accel_entries,
+    //     }
+    // }
 
     // pub fn indices_for_bone(&self, bone_index: usize) -> Option<&[u16]> {
     //     let bone_map = self.bone_remap();

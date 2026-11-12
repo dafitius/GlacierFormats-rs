@@ -217,7 +217,7 @@ impl MeshObject {
     }
 
     pub fn get_indices(&self) -> &IndexBuffer {
-        &self.prim_mesh().sub_mesh.indices
+        &self.prim_mesh().indices
     }
 
     pub fn get_vertices(&self) -> Vec<Vertex> {

@@ -14,71 +14,15 @@ use crate::WoaVersion;
 #[binread]
 #[allow(dead_code)]
 #[derive(Debug, PartialEq, Clone)]
-#[br(import{
-woa_version: WoaVersion,
-global_properties: PrimPropertyFlags,
-mesh_properties: ObjectPropertyFlags,
-cloth_id: u8
-})]
 pub struct PrimSubMesh
 {
-    // pub prim_object: PrimObject,
-
     pub num_vertices: u32,
-
-    #[br(temp)]
-    vertices_offset: u32,
-
-    #[br(temp)]
-    num_indices: u32,
-
-    #[br(temp)]
-    num_cracked_indices: u32,
-    #[br(
-    parse_with = FilePtr32::parse,
-    args{inner: binrw::args ! { count: (num_indices + num_cracked_indices) as usize}}
-    )]
-    pub(crate) indices: IndexBuffer,
-
-    #[br(
-    parse_with = FilePtr32::parse,
-    args{inner: binrw::args!{global_properties: global_properties}}
-    )]
-    pub collision: Collision,
-
-    #[br(temp)]
+    pub vertices_offset: u32,
+    pub num_indices: u32,
+    pub num_cracked_indices: u32,
+    pub indices_offset: u32,
+    pub collision_offset: u32,
     pub cloth_offset : u32,
-
-    // #[br(pad_after(3))]
-    // #[br(map(|n: u8| {n + if matches!(woa_version, WoaVersion::HM2016) && global_properties.is_weighted_object() {1} else {0}}))]
-    #[brw(calc=1)]
-    pub num_uv_channels: u8,
-
-    #[br(
-    seek_before = SeekFrom::Start(vertices_offset as u64),
-    restore_position,
-    parse_with = buffer::parse_vertices,
-    args(
-    num_vertices,
-    mesh_properties.has_highres_positions(),
-    global_properties.is_weighted_object(),
-    num_uv_channels,
-    mesh_properties.has_constant_color(),
-    mesh_properties.has_constant_color())
-    )]
-    pub(crate) buffers: VertexBuffers,
-
-
-    #[br(
-    if(cloth_offset != 0),
-    seek_before = SeekFrom::Start(cloth_offset as u64),
-    restore_position,
-    args{
-    cloth_id: cloth_id,
-    num_vertices: num_vertices,
-    }
-    )]
-    pub cloth_data: Option<ClothSimMesh>,
 }
 
 
