@@ -121,6 +121,8 @@ impl IndexMut<&str> for IniFileSection {
     }
 }
 
+type IncludeLoader<'a> = dyn FnMut(&str) -> Result<IniFile, IniFileError> + 'a;
+
 impl Default for IniFile {
     fn default() -> Self {
         Self {
@@ -143,9 +145,19 @@ impl IniFile {
             console_cmds: vec![],
         }
     }
+
+    /// Create a new IniFile with the given name and parse the provided string (expected to be plain text).
+    /// Include statements encountered during parsing will be ignored.
+    pub fn from_content(name: &str, content: &str) -> Result<Self, IniFileError> {
+        let mut ini = Self::new(name);
+        ini.load_from_str(content)?;
+        Ok(ini)
+    }
+
     pub fn name(&self) -> String {
         self.name.to_string()
     }
+
     pub fn sections(&self) -> &HashMap<String, IniFileSection> {
         &self.sections
     }
@@ -265,6 +277,58 @@ impl IniFile {
 
     pub fn console_cmds(&self) -> &Vec<String> {
         &self.console_cmds
+    }
+
+    /// Parses the input string as an ini file, loading the various sections (expects plain text).
+    /// Include statements encountered during parsing will be ignored.
+    /// If this IniFile has data when this function is called, it will be cleared before parsing (keeping the name).
+    pub fn load_from_str(&mut self, content: &str) -> Result<(), IniFileError> {
+        let mut parsed = Self::new(&self.name);
+        parsed.parse_from_str(content, None, true)?;
+        *self = parsed;
+        Ok(())
+    }
+
+    pub(crate) fn parse_from_str(&mut self, content: &str, mut load_include: Option<&mut IncludeLoader<'_>>, allow_missing_includes: bool) -> Result<(), IniFileError> {
+        let mut active_section: String = "None".to_string();
+
+        for (i, line) in content.lines().enumerate() {
+            if let Some(description) = line.strip_prefix('#') {
+                // I don't really like this, but IOI seems to consistently use the first comment as a description.
+                if i == 0 {
+                    self.description = Some(description.trim_start().to_string());
+                }
+            } else if let Some(line) = line.strip_prefix('!') {
+                if let Some((command, value)) = line.split_once(' ') {
+                    if command == "include" {
+                        if let Some(loader) = load_include.as_deref_mut() {
+                            self.includes.push(loader(value)?);
+                        } else if !allow_missing_includes {
+                            return Err(IniFileError::ParsingError(
+                                "includes are not supported when parsing from a string".to_string()
+                            ));
+                        }
+                    }
+                }
+            } else if let Some(section_name) = line.strip_prefix('[') {
+                let section_name = section_name
+                    .strip_suffix(']')
+                    .ok_or(IniFileError::ParsingError(
+                        "a section should always have a closing ] bracket".to_string(),
+                    ))?;
+
+                active_section = section_name.to_string();
+                self.sections.entry(active_section.clone()).or_insert_with(|| IniFileSection::new(&active_section));
+            } else if let Some(keyval) = line.strip_prefix("ConsoleCmd ") {
+                self.console_cmds.push(keyval.to_string());
+            } else if let Some((key, val)) = line.split_once('=') {
+                if let Some(section) = self.sections.get_mut(&active_section) {
+                    section.insert(key, val);
+                }
+            }
+        }
+
+        Ok(())
     }
 
     pub fn write_to_file<W: Write>(&self, writer: &mut W, xtea: &Xtea) -> Result<(), IniFileError> {

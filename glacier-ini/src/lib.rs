@@ -1,4 +1,4 @@
-use crate::ini_file::{IniFile, IniFileError, IniFileSection};
+use crate::ini_file::{IniFile, IniFileError};
 use crate::utils::normalize_path;
 use glacier_base::encryption::xtea::{Xtea, XteaConfig};
 use pathdiff::diff_paths;
@@ -134,47 +134,15 @@ impl IniFileSystem {
         working_directory: &Path,
         xtea: &Xtea,
     ) -> Result<IniFile, IniFileError> {
-        let mut active_section: String = "None".to_string();
         let mut ini_file = IniFile::new(name);
 
-        for line in ini_file_content.lines() {
-            if let Some(description) = line.strip_prefix('#') {
-                if ini_file_content.starts_with(line) {
-                    //I don't really like this, but IOI seems to consistently use the first comment as a description.
-                    ini_file.description = Some(description.trim_start().to_string());
-                }
-            } else if let Some(line) = line.strip_prefix('!') {
-                if let Some((command, value)) = line.split_once(' ') {
-                    if command == "include" {
-                        let include = Self::load_from_path(
-                            working_directory.join(value).as_path(),
-                            working_directory,
-                            xtea,
-                        )?;
-                        ini_file.includes.push(include);
-                    }
-                }
-            } else if let Some(mut section_name) = line.strip_prefix('[') {
-                section_name = section_name
-                    .strip_suffix(']')
-                    .ok_or(IniFileError::ParsingError(
-                        "a section should always have a closing ] bracket".to_string(),
-                    ))?;
-                active_section = section_name.to_string();
-                if !ini_file.sections.contains_key(&active_section) {
-                    ini_file.sections.insert(
-                        active_section.clone(),
-                        IniFileSection::new(&active_section.clone()),
-                    );
-                }
-            } else if let Some(keyval) = line.strip_prefix("ConsoleCmd ") {
-                ini_file.console_cmds.push(keyval.to_string());
-            } else if let Some((key, val)) = line.split_once('=') {
-                if let Some(section) = ini_file.sections.get_mut(&active_section) {
-                    section.insert(key, val);
-                }
-            }
-        }
+        let mut include_loader = |value: &str| {
+            let path = working_directory.join(value);
+            Self::load_from_path(&path, working_directory, xtea)
+        };
+
+        ini_file.parse_from_str(ini_file_content, Some(&mut include_loader), false)?;
+
         Ok(ini_file)
     }
 
