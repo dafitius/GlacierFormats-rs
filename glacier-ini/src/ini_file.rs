@@ -147,6 +147,7 @@ impl IniFile {
     }
 
     /// Create a new IniFile with the given name and parse the provided string (expected to be plain text).
+    /// Include statements encountered during parsing will be ignored.
     pub fn from_content(name: &str, content: &str) -> Result<Self, IniFileError> {
         let mut ini = Self::new(name);
         ini.load_from_str(content)?;
