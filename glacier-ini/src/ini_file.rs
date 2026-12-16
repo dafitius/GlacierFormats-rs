@@ -323,7 +323,7 @@ impl IniFile {
                 self.console_cmds.push(keyval.to_string());
             } else if let Some((key, val)) = line.split_once('=') {
                 if let Some(section) = self.sections.get_mut(&active_section) {
-                    section.insert(key, val);
+                    section.insert(key.trim(), val.trim());
                 }
             }
         }
